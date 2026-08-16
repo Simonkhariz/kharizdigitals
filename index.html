@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KharizDigitals</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          brandNavy: '#00022E',
+          brandOrange: '#E55812',
+          brandBeige: '#EFE7DA',
+        }
+      }
+    }
+  }
+</script>
+<script>
+  // Apply initial theme immediately to avoid flash of light mode
+  const initialTheme = localStorage.getItem('theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  if (initialTheme === 'dark') {
+    document.documentElement.classList.add('dark');
+  } else {
+    document.documentElement.classList.remove('dark');
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@1,400;1,500;1,600&display=swap');
+
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  * { font-family: 'Inter', sans-serif; }
+  .font-playfair { font-family: 'Playfair Display', serif; }
+
+  /* Fallback backgrounds during theme transitions */
+  body {
+    background-color: #EFE7DA;
+    transition: background-color 0.5s ease;
+  }
+  html.dark body {
+    background-color: #00022E;
+  }
+
+  /* Background layers for double-buffered crossfade slideshow */
+  .bg-layer-active {
+    position: fixed;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: -3;
+    opacity: 1;
+  }
+  .bg-layer-fade {
+    position: fixed;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+    z-index: -2;
+    opacity: 0;
+  }
+
+  /* Three.js canvas: fixed background layer, behind all UI */
+  canvas { position: fixed; inset: 0; display: block; z-index: -1; }
+
+  .hero-anim { opacity: 0; animation-duration: 0.9s; animation-timing-function: cubic-bezier(.16,.84,.44,1); animation-fill-mode: both; }
+  .hero-reveal { animation-name: heroReveal; }
+  .hero-fade { animation-name: heroFade; }
+  @keyframes heroReveal { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes heroFade   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body class="transition-colors duration-500">
+
+<!-- Background Layers for smooth fading -->
+<div id="bg-layer-active" class="bg-layer-active"></div>
+<div id="bg-layer-fade" class="bg-layer-fade"></div>
+
+<!-- ================= Navigation ================= -->
+<nav class="fixed top-0 left-0 right-0 z-[100] flex items-center justify-between p-4 sm:p-5">
+  <span class="text-2xl tracking-wider select-none">
+    <span class="font-playfair italic font-bold text-brandNavy dark:text-brandBeige transition-colors duration-500">Khariz</span><span class="font-playfair italic font-bold text-brandNavy dark:text-brandOrange transition-colors duration-500">Digitals</span>
+  </span>
+
+  <div class="hidden md:flex absolute left-1/2 -translate-x-1/2 bg-white/20 dark:bg-[#00022E]/40 backdrop-blur-md border border-white/30 dark:border-[#EFE7DA]/20 rounded-full px-2 py-2 items-center gap-1 transition-all duration-500">
+    <button class="text-sm font-medium px-4 py-1.5 rounded-full transition-all text-brandNavy dark:text-brandBeige bg-brandNavy/10 dark:bg-brandOrange/80 hover:bg-brandNavy/20 dark:hover:bg-brandOrange/95 select-none">Home</button>
+    <button class="text-sm font-medium px-4 py-1.5 rounded-full transition-all text-brandNavy/80 dark:text-brandBeige/80 hover:bg-brandNavy/10 dark:hover:bg-brandOrange/80 hover:text-brandNavy dark:hover:text-brandBeige">Web Dev</button>
+    <button class="text-sm font-medium px-4 py-1.5 rounded-full transition-all text-brandNavy/80 dark:text-brandBeige/80 hover:bg-brandNavy/10 dark:hover:bg-brandOrange/80 hover:text-brandNavy dark:hover:text-brandBeige">Web Design</button>
+    <button class="text-sm font-medium px-4 py-1.5 rounded-full transition-all text-brandNavy/80 dark:text-brandBeige/80 hover:bg-brandNavy/10 dark:hover:bg-brandOrange/80 hover:text-brandNavy dark:hover:text-brandBeige">Graphics</button>
+    <button class="text-sm font-medium px-4 py-1.5 rounded-full transition-all text-brandNavy/80 dark:text-brandBeige/80 hover:bg-brandNavy/10 dark:hover:bg-brandOrange/80 hover:text-brandNavy dark:hover:text-brandBeige">Contact</button>
+  </div>
+
+  <div class="flex items-center gap-3">
+    <!-- Theme Toggle (Moon / Sun) -->
+    <button id="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme"
+      class="w-11 h-11 rounded-full active:scale-95 transition-all duration-300 bg-white/20 dark:bg-brandNavy/40 border border-white/30 dark:border-brandBeige/20 backdrop-blur-md flex items-center justify-center text-brandNavy dark:text-brandBeige hover:text-brandNavy dark:hover:text-brandOrange hover:bg-white/30 dark:hover:bg-brandNavy/60">
+      <!-- Sun icon (visible in dark mode) -->
+      <svg id="sun-icon" class="hidden w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="5"></circle>
+        <line x1="12" y1="1" x2="12" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="23"></line>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+        <line x1="1" y1="12" x2="3" y2="12"></line>
+        <line x1="21" y1="12" x2="23" y2="12"></line>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+      </svg>
+      <!-- Moon icon (visible in light mode) -->
+      <svg id="moon-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+    </button>
+
+    <!-- Start Project Button (Desktop) -->
+    <button class="hidden md:block text-white dark:text-brandNavy text-sm font-semibold px-6 py-2.5 rounded-full bg-brandNavy dark:bg-brandOrange border border-brandNavy dark:border-transparent hover:bg-transparent hover:text-brandNavy dark:hover:bg-brandBeige transition-all duration-300">
+      Start Project
+    </button>
+
+    <!-- Hamburger menu (mobile) -->
+    <button id="hamburger" onclick="toggleMenu()" aria-label="Toggle menu" aria-expanded="false"
+      class="md:hidden w-11 h-11 rounded-full active:scale-95 transition-all duration-300 bg-white/20 dark:bg-[#EFE7DA]/10 border border-white/30 dark:border-[#EFE7DA]/20 backdrop-blur-md flex flex-col items-center justify-center gap-0">
+      <span class="bar bar-top h-[1.5px] w-5 rounded-full transition-all duration-300 ease-out -translate-y-[5px] bg-brandNavy dark:bg-brandBeige"></span>
+      <span class="bar bar-mid h-[1.5px] w-5 rounded-full transition-all duration-300 ease-out opacity-100 bg-brandNavy dark:bg-brandBeige absolute"></span>
+      <span class="bar bar-bot h-[1.5px] w-5 rounded-full transition-all duration-300 ease-out translate-y-[5px] bg-brandNavy dark:bg-brandBeige"></span>
+    </button>
+  </div>
+</nav>
+
+<!-- Mobile Navigation Drawer -->
+<div id="mobile-menu" class="fixed inset-0 z-[90] bg-white/95 dark:bg-brandNavy/95 backdrop-blur-lg flex flex-col items-center justify-center gap-6 transition-all duration-500 ease-in-out translate-x-full opacity-0 pointer-events-none md:hidden">
+  <a href="#" onclick="toggleMenu()" class="text-2xl font-semibold text-brandNavy dark:text-brandBeige hover:text-brandNavy/70 dark:hover:text-brandOrange transition-colors duration-300">Home</a>
+  <a href="#" onclick="toggleMenu()" class="text-2xl font-semibold text-brandNavy dark:text-brandBeige hover:text-brandNavy/70 dark:hover:text-brandOrange transition-colors duration-300">Web Dev</a>
+  <a href="#" onclick="toggleMenu()" class="text-2xl font-semibold text-brandNavy dark:text-brandBeige hover:text-brandNavy/70 dark:hover:text-brandOrange transition-colors duration-300">Web Design</a>
+  <a href="#" onclick="toggleMenu()" class="text-2xl font-semibold text-brandNavy dark:text-brandBeige hover:text-brandNavy/70 dark:hover:text-brandOrange transition-colors duration-300">Graphics</a>
+  <a href="#" onclick="toggleMenu()" class="text-2xl font-semibold text-brandNavy dark:text-brandBeige hover:text-brandNavy/70 dark:hover:text-brandOrange transition-colors duration-300">Contact</a>
+  <button onclick="toggleMenu()" class="mt-4 px-8 py-3 rounded-full bg-brandNavy dark:bg-brandOrange border border-brandNavy dark:border-transparent text-white dark:text-brandNavy font-semibold text-lg hover:bg-transparent hover:text-brandNavy dark:hover:bg-brandBeige transition-all duration-300">
+    Start Project
+  </button>
+</div>
+
+<!-- ================= Hero ================= -->
+<section class="relative w-full overflow-hidden" style="height: 100dvh;">
+
+  <!-- top row: heading -->
+  <div class="absolute top-[15%] left-0 right-0 z-50 flex items-start justify-center px-5 sm:px-10 md:px-14 pointer-events-none">
+    <h1 class="text-brandNavy dark:text-brandBeige leading-[0.95] text-center select-none transition-colors duration-500">
+      <span class="block font-playfair italic font-normal text-5xl sm:text-7xl md:text-8xl hero-anim hero-reveal" style="letter-spacing: -0.05em; animation-delay: 0.25s;">Crafting digital</span>
+      <span class="block font-normal text-5xl sm:text-7xl md:text-8xl -mt-1 hero-anim hero-reveal text-brandNavy dark:text-brandOrange transition-colors duration-500" style="letter-spacing: -0.08em; animation-delay: 0.42s;">experiences.</span>
+    </h1>
+  </div>
+
+  <!-- bottom right: paragraph -->
+  <div class="absolute bottom-10 sm:bottom-24 left-5 right-5 sm:left-auto sm:right-10 md:right-14 max-w-full sm:max-w-[320px] z-50 flex flex-col items-start gap-4 sm:gap-5 hero-anim hero-fade" style="animation-delay: 0.85s;">
+    <p class="text-sm sm:text-base text-brandNavy dark:text-brandBeige/90 leading-relaxed font-medium bg-white/40 dark:bg-brandNavy/50 p-4 rounded-xl backdrop-blur-sm border border-white/40 dark:border-brandBeige/10 transition-colors duration-500">
+      KharizDigitals provides exceptional Web Development, Website Designing, and Graphics Designing services tailored to elevate your brand.
+    </p>
+  </div>
+
+  <!-- bottom left: scroll hint -->
+  <div class="absolute bottom-6 left-5 sm:left-10 md:left-14 z-50 flex items-center gap-3 hero-anim hero-fade" style="animation-delay: 1s;">
+    <span class="w-7 h-7 rounded-full bg-brandNavy dark:bg-brandOrange flex items-center justify-center transition-colors duration-500">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#EFE7DA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </span>
+    <span class="text-xs text-brandNavy/70 dark:text-brandBeige/70 font-medium tracking-wide uppercase transition-colors duration-500">Discover More</span>
+  </div>
+
+  <!-- bottom right: year -->
+  <div class="absolute bottom-6 right-5 sm:right-10 md:right-14 z-50 hero-anim hero-fade" style="animation-delay: 1s;">
+    <span class="text-xs text-brandNavy/60 dark:text-brandBeige/70 font-medium tracking-wider transition-colors duration-500">EST. 2026</span>
+  </div>
+
+</section>
+
+
+
+<script>
+  let menuOpen = false;
+  
+  function toggleMenu() {
+    menuOpen = !menuOpen;
+    const btn = document.getElementById('hamburger');
+    const mobileMenu = document.getElementById('mobile-menu');
+    btn.setAttribute('aria-expanded', menuOpen);
+    
+    // Hamburger icon active state
+    btn.classList.toggle('bg-white/20', !menuOpen);
+    btn.classList.toggle('border-white/30', !menuOpen);
+    btn.classList.toggle('dark:bg-[#EFE7DA]/10', !menuOpen);
+    btn.classList.toggle('dark:border-[#EFE7DA]/20', !menuOpen);
+    btn.classList.toggle('bg-brandBeige', menuOpen);
+    btn.classList.toggle('border-brandBeige', menuOpen);
+
+    const top = btn.querySelector('.bar-top');
+    const mid = btn.querySelector('.bar-mid');
+    const bot = btn.querySelector('.bar-bot');
+
+    top.classList.toggle('-translate-y-[5px]', !menuOpen);
+    top.classList.toggle('rotate-45', menuOpen);
+    top.classList.toggle('dark:bg-brandBeige', !menuOpen);
+
+    mid.classList.toggle('opacity-100', !menuOpen);
+    mid.classList.toggle('opacity-0', menuOpen);
+    mid.classList.toggle('scale-x-0', menuOpen);
+    mid.classList.toggle('dark:bg-brandBeige', !menuOpen);
+
+    bot.classList.toggle('translate-y-[5px]', !menuOpen);
+    bot.classList.toggle('-rotate-45', menuOpen);
+    bot.classList.toggle('dark:bg-brandBeige', !menuOpen);
+    
+    // Toggle mobile overlay
+    if (menuOpen) {
+      mobileMenu.classList.remove('translate-x-full', 'opacity-0', 'pointer-events-none');
+      mobileMenu.classList.add('translate-x-0', 'opacity-100');
+    } else {
+      mobileMenu.classList.add('translate-x-full', 'opacity-0', 'pointer-events-none');
+      mobileMenu.classList.remove('translate-x-0', 'opacity-100');
+    }
+  }
+
+  // Background image lists
+  const lightBgDesktop = [
+    'media/lightbgdesktop/pexels-damiendufourartiste-14630493.jpg',
+    'media/lightbgdesktop/pexels-enginakyurt-4502112.jpg',
+    'media/lightbgdesktop/pexels-enrique72-15497044.jpg',
+    'media/lightbgdesktop/pexels-francesco-ungaro-281260.jpg',
+    'media/lightbgdesktop/pexels-ian-panelo-38602214.jpg',
+    'media/lightbgdesktop/pexels-sergeispas-1151756-36295083.jpg'
+  ];
+  const lightBgMobile = [
+    'media/lightbgmobile/pexels-daniel-eliashevsky-30667400-7689127.jpg',
+    'media/lightbgmobile/pexels-dylannhendricks-17761444.jpg',
+    'media/lightbgmobile/pexels-elizabeth-tamara-27565957-15656934.jpg',
+    'media/lightbgmobile/pexels-mia-hirchberg-1522484668-28170029.jpg',
+    'media/lightbgmobile/pexels-tahir-osman-109306362-14698841.jpg'
+  ];
+  const darkBgDesktop = [
+    'media/darkbgdesktop/pexels-ankit-rainloure-1425442-15306306.jpg',
+    'media/darkbgdesktop/pexels-david-kanigan-239927285-14027355.jpg',
+    'media/darkbgdesktop/pexels-derya-aricigil-454800909-15549578.jpg',
+    'media/darkbgdesktop/pexels-francesco-ungaro-20315400.jpg',
+    'media/darkbgdesktop/pexels-lucasandrade-1892037.jpg',
+    'media/darkbgdesktop/pexels-pixabay-327416.jpg',
+    'media/darkbgdesktop/pexels-stijn-dijkstra-1306815-2499752.jpg'
+  ];
+  const darkBgMobile = [
+    'media/darkbgmobile/pexels-benjaminfarren-11896598.jpg',
+    'media/darkbgmobile/pexels-jana-karzetskaja-2101622677-34547788.jpg',
+    'media/darkbgmobile/pexels-miguel-rodriguez-1844391833-37217574.jpg',
+    'media/darkbgmobile/pexels-sanchit-singh-473898786-15790785.jpg',
+    'media/darkbgmobile/pexels-sefaturksoy-37940185.jpg'
+  ];
+
+  let currentScreenType = '';
+  let currentThemeState = '';
+  let currentIndex = 0;
+
+  function getActiveList() {
+    const isDark = document.documentElement.classList.contains('dark');
+    const isDesktop = window.innerWidth >= 768;
+    if (isDark) {
+      return isDesktop ? darkBgDesktop : darkBgMobile;
+    } else {
+      return isDesktop ? lightBgDesktop : lightBgMobile;
+    }
+  }
+
+  // Preload all background images asynchronously at startup
+  [...lightBgDesktop, ...lightBgMobile, ...darkBgDesktop, ...darkBgMobile].forEach(src => {
+    const img = new Image();
+    img.src = src;
+  });
+
+  let isFirstLoad = true;
+  let transitionTimer = null;
+  let targetImgUrl = '';
+
+  function applyBgImage(imgUrl, duration = 1200) {
+    const activeEl = document.getElementById('bg-layer-active');
+    const fadeEl = document.getElementById('bg-layer-fade');
+
+    // Prevent re-triggering if the image is already the transition target
+    if (imgUrl === targetImgUrl) {
+      return;
+    }
+    targetImgUrl = imgUrl;
+
+    // Cancel any running transition timer and force immediate synchronization
+    if (transitionTimer) {
+      clearTimeout(transitionTimer);
+      activeEl.style.backgroundImage = fadeEl.style.backgroundImage;
+      fadeEl.style.transition = 'none';
+      fadeEl.style.opacity = 0;
+      fadeEl.offsetHeight; // force reflow
+    }
+
+    const img = new Image();
+    img.onload = () => {
+      // Guard against race conditions if another switch occurred during image loading
+      if (targetImgUrl !== imgUrl) {
+        return;
+      }
+
+      // Prepare fade overlay layer (transparent)
+      fadeEl.style.transition = 'none';
+      fadeEl.style.opacity = 0;
+      fadeEl.style.backgroundImage = `url("${imgUrl}")`;
+      fadeEl.offsetHeight; // force reflow
+
+      // Run fade in
+      fadeEl.style.transition = `opacity ${duration / 1000}s ease-in-out`;
+      fadeEl.style.opacity = 1;
+
+      // Finalize double-buffer swap after transition finishes
+      transitionTimer = setTimeout(() => {
+        activeEl.style.backgroundImage = `url("${imgUrl}")`;
+        fadeEl.style.transition = 'none';
+        fadeEl.style.opacity = 0;
+        transitionTimer = null;
+      }, duration);
+    };
+    img.src = imgUrl;
+  }
+
+  function updateBackground(force = false) {
+    const isDark = document.documentElement.classList.contains('dark');
+    const isDesktop = window.innerWidth >= 768;
+    const themeState = isDark ? 'dark' : 'light';
+    const screenType = isDesktop ? 'desktop' : 'mobile';
+
+    if (!force && screenType === currentScreenType && themeState === currentThemeState) {
+      return;
+    }
+
+    currentScreenType = screenType;
+    currentThemeState = themeState;
+
+    const list = getActiveList();
+    if (force || currentIndex >= list.length) {
+      currentIndex = Math.floor(Math.random() * list.length);
+    }
+
+    if (isFirstLoad) {
+      isFirstLoad = false;
+      const el = document.getElementById('bg-layer-active');
+      el.style.backgroundImage = `url("${list[currentIndex]}")`;
+      targetImgUrl = list[currentIndex];
+    } else {
+      // If forced (theme toggle), use a fast 300ms transition. Otherwise, 1.2s.
+      applyBgImage(list[currentIndex], force ? 300 : 1200);
+    }
+  }
+
+  window.cycleBg = function(direction) {
+    const list = getActiveList();
+    if (direction === 'next') {
+      currentIndex = (currentIndex + 1) % list.length;
+    } else {
+      currentIndex = (currentIndex - 1 + list.length) % list.length;
+    }
+    applyBgImage(list[currentIndex], 1200);
+  };
+
+  function updateThemeIcons(isDark) {
+    const sunIcon = document.getElementById('sun-icon');
+    const moonIcon = document.getElementById('moon-icon');
+    if (isDark) {
+      sunIcon.classList.remove('hidden');
+      moonIcon.classList.add('hidden');
+    } else {
+      sunIcon.classList.add('hidden');
+      moonIcon.classList.remove('hidden');
+    }
+  }
+
+  let bgInterval;
+  function startBgInterval() {
+    clearInterval(bgInterval);
+    bgInterval = setInterval(() => {
+      window.cycleBg('next');
+    }, 4000);
+  }
+
+  window.toggleTheme = function() {
+    const isDark = document.documentElement.classList.toggle('dark');
+    localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    
+    updateThemeIcons(isDark);
+    updateBackground(true);
+    startBgInterval(); // Reset cycle timer on theme change
+    
+    if (window.updateThreeScene) {
+      window.updateThreeScene(isDark);
+    }
+  };
+
+  // Run initial state checks
+  const isDark = document.documentElement.classList.contains('dark');
+  updateThemeIcons(isDark);
+  updateBackground(true);
+  startBgInterval(); // Start auto-cycling
+
+  // Resize listener
+  addEventListener('resize', () => {
+    updateBackground(false);
+  });
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- basic setup ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 1.0, 14);
+camera.lookAt(0, 1.0, 0);
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+scene.add(ambientLight);
+
+const sun = new THREE.DirectionalLight(0xfff4d6, 1.2);
+sun.position.set(-6, 10, 8);
+scene.add(sun);
+
+// ---------- the swooping curve ----------
+const curve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-16.0,  2.6,  0.0),
+  new THREE.Vector3( -8.0, -0.6,  0.3),
+  new THREE.Vector3( -1.0, -2.0,  0.6),
+  new THREE.Vector3(  6.0, -0.6,  0.3),
+  new THREE.Vector3( 11.0,  3.0, -0.6),
+  new THREE.Vector3( 14.5,  9.5, -1.5),
+]);
+
+const rV = 0.78, rH = 1.15;
+
+const _up = new THREE.Vector3(0, 1, 0);
+function frameAt(t) {
+  const P = curve.getPointAt(t);
+  const T = curve.getTangentAt(t).normalize();
+  const B = new THREE.Vector3().crossVectors(T, _up).normalize();
+  const N = new THREE.Vector3().crossVectors(B, T).normalize();
+  return { P, T, B, N };
+}
+
+// ---------- base tube ----------
+const tubeMat = new THREE.MeshLambertMaterial({ color: 0x2e6b12, side: THREE.DoubleSide });
+const tube = (() => {
+  const S = 220, R = 28;
+  const pos = [], nor = [], idx = [];
+  for (let i = 0; i <= S; i++) {
+    const { P, B, N } = frameAt(i / S);
+    for (let j = 0; j <= R; j++) {
+      const th = (j / R) * Math.PI * 2;
+      const c = Math.cos(th), s = Math.sin(th);
+      pos.push(
+        P.x + N.x * rV * c + B.x * rH * s,
+        P.y + N.y * rV * c + B.y * rH * s,
+        P.z + N.z * rV * c + B.z * rH * s
+      );
+      const nx = N.x * c / rV + B.x * s / rH;
+      const ny = N.y * c / rV + B.y * s / rH;
+      const nz = N.z * c / rV + B.z * s / rH;
+      const l = Math.hypot(nx, ny, nz);
+      nor.push(nx / l, ny / l, nz / l);
+    }
+  }
+  for (let i = 0; i < S; i++) for (let j = 0; j < R; j++) {
+    const a = i * (R + 1) + j, b = a + R + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, tubeMat);
+  scene.add(mesh);
+  return mesh;
+})();
+
+// ---------- instanced fur / grass blades ----------
+const BLADES = 140000;
+const SEGS = 3;
+
+const bladeGeo = new THREE.InstancedBufferGeometry();
+{
+  const verts = [], uvs = [], idx = [];
+  for (let i = 0; i <= SEGS; i++) {
+    const t = i / SEGS;
+    const w = 0.5 * (1 - t * t);
+    verts.push(-w, t, 0, w, t, 0);
+    uvs.push(0, t, 1, t);
+  }
+  verts[verts.length - 6] = 0; verts[verts.length - 3] = 0; // tip point
+  for (let i = 0; i < SEGS; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, b, c, b, d, c);
+  }
+  bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  bladeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  bladeGeo.setIndex(idx);
+}
+
+{
+  const offsets = new Float32Array(BLADES * 3);
+  const normals = new Float32Array(BLADES * 3);
+  const rand = new Float32Array(BLADES * 4); // yaw, length, lean, colorRnd
+  let i = 0;
+  while (i < BLADES) {
+    const t = Math.random();
+    const th = Math.random() * Math.PI * 2;
+    const c = Math.cos(th), s = Math.sin(th);
+    const topness = Math.max(c, 0);
+    if (Math.random() > 0.3 + 0.7 * topness) continue;
+
+    const { P, B, N } = frameAt(t);
+    offsets[i * 3]     = P.x + N.x * rV * c + B.x * rH * s;
+    offsets[i * 3 + 1] = P.y + N.y * rV * c + B.y * rH * s;
+    offsets[i * 3 + 2] = P.z + N.z * rV * c + B.z * rH * s;
+    let nx = N.x * c / rV + B.x * s / rH;
+    let ny = N.y * c / rV + B.y * s / rH;
+    let nz = N.z * c / rV + B.z * s / rH;
+    const l = Math.hypot(nx, ny, nz);
+    normals[i * 3] = nx / l; normals[i * 3 + 1] = ny / l; normals[i * 3 + 2] = nz / l;
+
+    rand[i * 4] = Math.random() * Math.PI * 2;
+    rand[i * 4 + 1] = (0.18 + 0.5 * topness * topness) * (0.6 + 0.8 * Math.random()); // length
+    rand[i * 4 + 2] = (Math.random() - 0.5) * 0.7;  // lean
+    rand[i * 4 + 3] = Math.random();                // color
+    i++;
+  }
+  bladeGeo.setAttribute('offset', new THREE.InstancedBufferAttribute(offsets, 3));
+  bladeGeo.setAttribute('nrm', new THREE.InstancedBufferAttribute(normals, 3));
+  bladeGeo.setAttribute('rand', new THREE.InstancedBufferAttribute(rand, 4));
+  bladeGeo.instanceCount = BLADES;
+}
+
+const uniforms = {
+  uTime:   { value: 0 },
+  uMouse:  { value: new THREE.Vector3(9999, 9999, 9999) },
+  uMouseR: { value: 2.0 },
+  uPush:   { value: 1.0 },
+  uBaseColor: { value: new THREE.Color(0x018, 0x095, 0x008) },
+  uTipColor:  { value: new THREE.Color(0x16, 0x50, 0x035) }
+};
+
+const grassMat = new THREE.ShaderMaterial({
+  uniforms,
+  side: THREE.DoubleSide,
+  vertexShader: /* glsl */`
+    attribute vec3 offset;
+    attribute vec3 nrm;
+    attribute vec4 rand;
+    uniform float uTime;
+    uniform vec3 uMouse;
+    uniform float uMouseR;
+    uniform float uPush;
+    varying float vT;
+    varying float vShade;
+    varying float vDark;
+
+    void main() {
+      float t = uv.y;
+      vT = t;
+      float len = rand.y;
+
+      vec3 ref = abs(nrm.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+      vec3 T0 = normalize(cross(nrm, ref));
+      vec3 B0 = cross(nrm, T0);
+      float ca = cos(rand.x), sa = sin(rand.x);
+      vec3 widthDir = T0 * ca + B0 * sa;
+      vec3 leanDir  = T0 * -sa + B0 * ca;
+
+      float bend = t * t;
+      float wind = sin(uTime * 1.7 + offset.x * 0.9 + offset.y * 0.6 + rand.x) * 0.10
+                 + sin(uTime * 0.8 + offset.x * 0.3) * 0.06;
+
+      vec3 world = offset
+                 + nrm * (t * len)
+                 + widthDir * (position.x * 0.028)
+                 + leanDir * (rand.z * 0.35 * len) * bend
+                 + (T0 * wind + B0 * wind * 0.6) * bend * len * 2.0;
+
+      vec3 toB = offset - uMouse;
+      float d = length(toB);
+      float infl = smoothstep(uMouseR, 0.0, d);
+      infl *= infl;
+      vec3 pushDir = toB - nrm * dot(toB, nrm);
+      float pl = length(pushDir);
+      pushDir = pl > 0.0001 ? pushDir / pl : T0;
+      world += pushDir * infl * uPush * bend * (0.35 + len * 2.5);
+      world -= nrm * infl * bend * len * 0.75;
+      vDark = infl;
+
+      vShade = (0.7 + 0.3 * rand.w) * (0.8 + 0.2 * sin(rand.x * 2.0));
+      vShade *= 0.55 + 0.45 * clamp(nrm.y * 0.5 + 0.6, 0.0, 1.0);
+
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    precision highp float;
+    uniform vec3 uBaseColor;
+    uniform vec3 uTipColor;
+    varying float vT;
+    varying float vShade;
+    varying float vDark;
+
+    void main() {
+      vec3 col = mix(uBaseColor, uTipColor, vT * vT) * vShade;
+      col *= 1.0 - vDark * 0.5;
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `,
+});
+
+const grass = new THREE.Mesh(bladeGeo, grassMat);
+grass.frustumCulled = false;
+scene.add(grass);
+
+// ---------- wildflowers ----------
+function createFlowerTexture(petalColor, centerColor) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.translate(32, 32);
+  for (let p = 0; p < 6; p++) {
+    g.save();
+    g.rotate((p / 6) * Math.PI * 2);
+    g.fillStyle = petalColor;
+    g.beginPath();
+    g.ellipse(0, -14, 7, 14, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  g.fillStyle = centerColor;
+  g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill();
+  const flowerTex = new THREE.CanvasTexture(c);
+  flowerTex.colorSpace = THREE.SRGBColorSpace;
+  return flowerTex;
+}
+
+const lightFlowerTex = createFlowerTexture('rgba(255,250,252,0.98)', '#f4c542');
+const darkFlowerTex = createFlowerTexture('rgba(239,231,218,0.98)', '#E55812');
+
+const N_FLOWERS = 70;
+const headGeo = new THREE.PlaneGeometry(0.16, 0.16);
+const headMat = new THREE.MeshBasicMaterial({
+  map: lightFlowerTex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+});
+const heads = new THREE.InstancedMesh(headGeo, headMat, N_FLOWERS);
+
+const stemMat = new THREE.MeshBasicMaterial({ color: 0x3a6b1a });
+const stemGeo = new THREE.CylinderGeometry(0.008, 0.012, 1, 4);
+stemGeo.translate(0, 0.5, 0);
+const stems = new THREE.InstancedMesh(stemGeo, stemMat, N_FLOWERS);
+
+const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+const sc = new THREE.Vector3(1, 1, 1);
+const patches = [0.22, 0.38, 0.52, 0.68, 0.8];
+for (let i = 0; i < N_FLOWERS; i++) {
+  const t = patches[i % patches.length] + (Math.random() - 0.5) * 0.06;
+  const th = (Math.random() - 0.5) * 1.0;
+  const cth = Math.cos(th), sth = Math.sin(th);
+  const { P, B, N } = frameAt(Math.min(Math.max(t, 0.02), 0.98));
+  const sp = new THREE.Vector3(
+    P.x + N.x * rV * cth + B.x * rH * sth,
+    P.y + N.y * rV * cth + B.y * rH * sth,
+    P.z + N.z * rV * cth + B.z * rH * sth
+  );
+  let nv = new THREE.Vector3(
+    N.x * cth / rV + B.x * sth / rH,
+    N.y * cth / rV + B.y * sth / rH,
+    N.z * cth / rV + B.z * sth / rH
+  ).normalize();
+  const h = 0.45 + Math.random() * 0.85;
+
+  q.setFromUnitVectors(_up, nv);
+  sc.setScalar(1); sc.y = h;
+  m.compose(sp, q, sc);
+  stems.setMatrixAt(i, m);
+
+  const hp = sp.clone().addScaledVector(nv, h);
+  const s = 0.7 + Math.random() * 0.9;
+  sc.set(s, s, s);
+  m.compose(hp, camera.quaternion, sc);
+  heads.setMatrixAt(i, m);
+}
+scene.add(stems, heads);
+
+// ---------- mouse -> point on the ribbon ----------
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2(10, 10);
+const targetMouse = new THREE.Vector3(9999, 9999, 9999);
+
+addEventListener('pointermove', (e) => {
+  ndc.x = (e.clientX / innerWidth) * 2 - 1;
+  ndc.y = -(e.clientY / innerHeight) * 2 + 1;
+});
+addEventListener('pointerleave', () => { ndc.set(10, 10); });
+
+function updateMouseWorld() {
+  if (ndc.x > 2) { targetMouse.set(9999, 9999, 9999); return; }
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObject(tube);
+  if (hits.length) targetMouse.copy(hits[0].point);
+  else targetMouse.set(9999, 9999, 9999);
+}
+
+// ---------- dynamic theme switcher in 3D scene ----------
+window.updateThreeScene = function(isDark) {
+  if (isDark) {
+    // Dark mode: Brand colors
+    uniforms.uBaseColor.value.setRGB(0.000, 0.008, 0.180); // #00022E Navy
+    uniforms.uTipColor.value.setRGB(0.898, 0.345, 0.071);  // #E55812 Orange
+    stemMat.color.setHex(0x00022e);                        // Navy stems
+    tubeMat.color.setHex(0x00022e);                        // Navy tube
+    headMat.map = darkFlowerTex;
+    ambientLight.color.setHex(0xefe7da);
+    ambientLight.intensity = 0.65;
+    sun.color.setHex(0xe55812);
+  } else {
+    // Light mode: Original green/yellow/white
+    uniforms.uBaseColor.value.setRGB(0.018, 0.095, 0.008); // Green base
+    uniforms.uTipColor.value.setRGB(0.16, 0.50, 0.035);    // Light Green tips
+    stemMat.color.setHex(0x3a6b1a);                        // Green stems
+    tubeMat.color.setHex(0x2e6b12);                        // Green tube
+    headMat.map = lightFlowerTex;
+    ambientLight.color.setHex(0xffffff);
+    ambientLight.intensity = 0.85;
+    sun.color.setHex(0xfff4d6);
+  }
+  headMat.needsUpdate = true;
+};
+
+// Initial sync
+window.updateThreeScene(document.documentElement.classList.contains('dark'));
+
+// ---------- animate ----------
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  uniforms.uTime.value += dt;
+
+  updateMouseWorld();
+  const m = uniforms.uMouse.value;
+  if (targetMouse.x > 999 || m.x > 999) m.copy(targetMouse);
+  else m.lerp(targetMouse, 1 - Math.pow(0.0001, dt));
+
+  renderer.render(scene, camera);
+}
+tick();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
